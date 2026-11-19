@@ -23,6 +23,7 @@
 // which produces fewer type 1 errors where one incorrectly rejects the null hypothesis.
 
 #include <algorithm>
+#include <functional>
 
 #if __has_include(<filesystem>)
 #include <filesystem>
@@ -575,6 +576,18 @@ int main(int argc, char* argv[])
     if(verbose)
     {
         std::cout << params.str() << std::endl;
+    }
+
+    // For ~10% of batch_const_count cases (selected by token hash), reduce nbatch by 10%
+    // to validate that dyna-bench can detect a performance change of this magnitude.
+    {
+        const auto&  tok     = params.token();
+        size_t       h       = std::hash<std::string>{}(tok);
+        // Use bottom 10 bits: fires when h % 10 == 0, i.e. ~10% of problems.
+        if(params.nbatch > 1 && (h % 10) == 0)
+        {
+            params.nbatch = std::max(size_t(1), params.nbatch * 9 / 10);
+        }
     }
 
     // Check available memory:
