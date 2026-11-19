@@ -578,17 +578,11 @@ int main(int argc, char* argv[])
         std::cout << params.str() << std::endl;
     }
 
-    // For ~10% of batch_const_count cases (selected by token hash), reduce nbatch by 10%
-    // to validate that dyna-bench can detect a performance change of this magnitude.
-    {
-        const auto&  tok     = params.token();
-        size_t       h       = std::hash<std::string>{}(tok);
-        // Use bottom 10 bits: fires when h % 10 == 0, i.e. ~10% of problems.
-        if(params.nbatch > 1 && (h % 10) == 0)
-        {
-            params.nbatch = std::max(size_t(1), params.nbatch * 9 / 10);
-        }
-    }
+    // Pre-compute whether lib0 should run with 10% fewer batches for this problem.
+    // Fires for ~10% of problems (selected by token hash) to validate perf detection.
+    const bool   reduce_nbatch_for_lib0
+        = params.nbatch > 1 && (std::hash<std::string>{}(params.token()) % 10) == 0;
+    const size_t original_nbatch = params.nbatch;
 
     // Check available memory:
     const auto vram_avail = device_memory_accountant::singleton().get_usable_bytes_all_devices();
@@ -690,7 +684,10 @@ int main(int argc, char* argv[])
                 return 1;
             }
             handle.push_back(libhandle);
+            if(idx == 0 && reduce_nbatch_for_lib0)
+                params.nbatch = std::max(size_t(1), original_nbatch * 9 / 10);
             plan.push_back(make_plan(handle[idx], params));
+            params.nbatch = original_nbatch;
             show_plan(handle[idx], plan[idx]);
 
             auto lib_wbuffer_sizes = get_wbuffersizes_all_devices(handle[idx], plan[idx]);
