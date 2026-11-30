@@ -442,7 +442,8 @@ def default_length_params(tag, lengths, nbatch, ngpus=default_ngpus, mp_size=def
 def md():
     """Molecular dynamics suite."""
 
-    yield from default_length_params("md", lengths['md'], 10)
+    yield from default_length_params("md", lengths['md'], 1,
+                                     meta={'figtype': 'bargraph'})
 
 
 def qa():
