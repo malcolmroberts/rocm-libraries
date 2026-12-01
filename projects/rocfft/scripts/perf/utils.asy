@@ -180,7 +180,12 @@ void readfiles(string[] filelist, datapoint[][] datapoints, bool pval = false)
 	  }
 
 	  //write(words);
-	  
+
+	  if(eof(fin)) {
+	    moretoread = false;
+	    break;
+	  }
+
           // Grab the lengths:
           int lenidx = 3;
           real[] length = new real[];
