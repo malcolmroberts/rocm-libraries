@@ -22,7 +22,11 @@
 #define FFT_PARAMS_H
 
 #include <algorithm>
+#ifdef ROCFFT_CLIENTS_CUDA
+#include "../shared/rocfft_hip.h"
+#else
 #include <hip/hip_runtime.h>
+#endif
 #include <iostream>
 #include <mutex>
 #include <numeric>
@@ -821,14 +825,14 @@ public:
     // this factor
     double scale_factor = 1.0;
 
-    fft_params(){};
-    virtual ~fft_params(){};
+    fft_params() {};
+    virtual ~fft_params() {};
 
     // copying and moving
-    fft_params(const fft_params&) = default;
+    fft_params(const fft_params&)            = default;
     fft_params& operator=(const fft_params&) = default;
     fft_params(fft_params&&)                 = default;
-    fft_params& operator=(fft_params&&) = default;
+    fft_params& operator=(fft_params&&)      = default;
 
     virtual void setup() {}
     virtual void cleanup() {}

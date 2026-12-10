@@ -23,9 +23,124 @@
 
 #include <atomic>
 #include <cstddef>
-#include <hip/hip_runtime_api.h>
 #include <stdexcept>
 #include <string>
+
+// The client helpers are written against the HIP runtime.  Defining
+// ROCFFT_CLIENTS_CUDA builds them on the CUDA runtime instead, with no
+// HIP installation: this header then supplies the small subset of the
+// HIP runtime they use on top of CUDA.  Anything not listed here is
+// intentionally unsupported; extend this block when a helper starts
+// using something new.
+#ifdef ROCFFT_CLIENTS_CUDA
+
+#include <cstdio>
+#include <cstring>
+#include <cuda_runtime.h>
+
+// Error handling
+typedef cudaError_t         hipError_t;
+static constexpr hipError_t hipSuccess      = cudaSuccess;
+static constexpr hipError_t hipErrorUnknown = cudaErrorUnknown;
+inline hipError_t           hipGetLastError()
+{
+    return cudaGetLastError();
+}
+inline const char* hipGetErrorName(hipError_t err)
+{
+    return cudaGetErrorName(err);
+}
+
+// Devices
+static constexpr int hipInvalidDeviceId = -1;
+inline hipError_t    hipGetDeviceCount(int* count)
+{
+    return cudaGetDeviceCount(count);
+}
+inline hipError_t hipGetDevice(int* device)
+{
+    return cudaGetDevice(device);
+}
+inline hipError_t hipSetDevice(int device)
+{
+    return cudaSetDevice(device);
+}
+
+// Only the properties that the helpers read are provided.  gcnArchName
+// has no CUDA equivalent, so it carries the SM version (as HIP itself
+// does on NVIDIA).
+struct hipDeviceProp_t
+{
+    char   name[256];
+    size_t totalGlobalMem;
+    int    integrated;
+    int    maxThreadsPerBlock;
+    int    maxThreadsDim[3];
+    int    maxGridSize[3];
+    char   gcnArchName[256];
+};
+
+inline hipError_t hipGetDeviceProperties(hipDeviceProp_t* prop, int device)
+{
+    cudaDeviceProp cuda_prop;
+    const auto     err = cudaGetDeviceProperties(&cuda_prop, device);
+    if(err != cudaSuccess)
+        return err;
+    std::memset(prop, 0, sizeof(*prop));
+    std::snprintf(prop->name, sizeof(prop->name), "%s", cuda_prop.name);
+    prop->totalGlobalMem     = cuda_prop.totalGlobalMem;
+    prop->integrated         = cuda_prop.integrated;
+    prop->maxThreadsPerBlock = cuda_prop.maxThreadsPerBlock;
+    for(int i = 0; i < 3; ++i)
+    {
+        prop->maxThreadsDim[i] = cuda_prop.maxThreadsDim[i];
+        prop->maxGridSize[i]   = cuda_prop.maxGridSize[i];
+    }
+    std::snprintf(
+        prop->gcnArchName, sizeof(prop->gcnArchName), "sm_%d%d", cuda_prop.major, cuda_prop.minor);
+    return cudaSuccess;
+}
+
+// Memory
+typedef cudaMemcpyKind         hipMemcpyKind;
+static constexpr hipMemcpyKind hipMemcpyHostToDevice   = cudaMemcpyHostToDevice;
+static constexpr hipMemcpyKind hipMemcpyDeviceToHost   = cudaMemcpyDeviceToHost;
+static constexpr hipMemcpyKind hipMemcpyDeviceToDevice = cudaMemcpyDeviceToDevice;
+inline hipError_t              hipMalloc(void** ptr, size_t size)
+{
+    return cudaMalloc(ptr, size);
+}
+inline hipError_t hipMallocManaged(void** ptr, size_t size)
+{
+    return cudaMallocManaged(ptr, size);
+}
+inline hipError_t hipFree(void* ptr)
+{
+    return cudaFree(ptr);
+}
+inline hipError_t hipHostMalloc(void** ptr, size_t size)
+{
+    return cudaMallocHost(ptr, size);
+}
+inline hipError_t hipHostFree(void* ptr)
+{
+    return cudaFreeHost(ptr);
+}
+inline hipError_t hipMemcpy(void* dst, const void* src, size_t size, hipMemcpyKind kind)
+{
+    return cudaMemcpy(dst, src, size, kind);
+}
+
+// Kernel launches (device-side input generation)
+#define HIP_KERNEL_NAME(...) __VA_ARGS__
+#define hipLaunchKernelGGL(kernel, grid, block, shmem, stream, ...) \
+    kernel<<<grid, block, shmem, stream>>>(__VA_ARGS__)
+
+#else
+
+#include <hip/hip_runtime_api.h>
+
+#endif
 
 // exception for hip runtime error(s) specifically
 struct hip_runtime_error : public std::runtime_error
@@ -87,8 +202,8 @@ public:
     }
 
     // not copyable or movable
-    rocfft_scoped_device(const rocfft_scoped_device&) = delete;
-    rocfft_scoped_device(rocfft_scoped_device&&)      = delete;
+    rocfft_scoped_device(const rocfft_scoped_device&)            = delete;
+    rocfft_scoped_device(rocfft_scoped_device&&)                 = delete;
     rocfft_scoped_device& operator=(const rocfft_scoped_device&) = delete;
 
 private:

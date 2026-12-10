@@ -161,14 +161,13 @@ if( USE_HIPRAND )
 endif()
 
 if( HIPFFT_BENCH_USE_CUFFT )
-  # Plain CUDA build: no HIP headers, runtime, or hipFFT.  The shared
-  # client helpers are HIP code, so they see the CUDA stand-ins in
-  # cuda_compat/ instead of HIP's own headers (hence BEFORE).
+  # Plain CUDA build: no HIP headers, runtime, or hipFFT.
+  # ROCFFT_CLIENTS_CUDA switches the shared client helpers to the CUDA
+  # runtime (see shared/rocfft_hip.h).
   if( NOT TARGET CUDA::cufft AND NOT NVHPC_FOUND )
     find_package( CUDAToolkit REQUIRED )
   endif()
-  target_compile_definitions( hipfft-bench PRIVATE HIPFFT_BENCH_USE_CUFFT )
-  target_include_directories( hipfft-bench BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cuda_compat )
+  target_compile_definitions( hipfft-bench PRIVATE HIPFFT_BENCH_USE_CUFFT ROCFFT_CLIENTS_CUDA )
 
   if( CMAKE_CXX_COMPILER MATCHES ".*nvc\\+\\+$" )
     target_compile_options( hipfft-bench PRIVATE -cuda -Xptxas=-w)

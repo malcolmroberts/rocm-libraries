@@ -29,8 +29,12 @@
 #include "../shared/device_properties.h"
 #include "../shared/gpubuf.h"
 #include "../shared/increment.h"
+#ifdef ROCFFT_CLIENTS_CUDA
+#include <cuda_runtime.h>
+#else
 #include <hip/hip_complex.h>
 #include <hip/hip_runtime.h>
+#endif
 #include <limits>
 
 template <typename Tcomplex>
@@ -607,8 +611,17 @@ __device__ static size_t get_batch(const size_t i, const input_val_3D<T>& length
 
 #ifdef USE_HIPRAND
 
+#ifdef ROCFFT_CLIENTS_CUDA
+// cuRAND provides the same Philox generator
+#include <curand_kernel.h>
+typedef curandStatePhilox4_32_10_t hiprandStatePhilox4_32_10;
+#define hiprand_init curand_init
+#define hiprand_uniform curand_uniform
+#define hiprand_uniform_double curand_uniform_double
+#else
 #include <hiprand/hiprand.h>
 #include <hiprand/hiprand_kernel.h>
+#endif
 
 __device__ static double make_random_val(hiprandStatePhilox4_32_10* gen_state, double offset)
 {
@@ -1504,6 +1517,7 @@ INSTANTIATE_IMPOSE_HERM(rocfft_fp16);
 INSTANTIATE_IMPOSE_HERM(float);
 INSTANTIATE_IMPOSE_HERM(double);
 
+#ifndef ROCFFT_CLIENTS_CUDA
 // explicit specialization for use by samples, which use
 // hipDoubleComplex instead of rocfft_complex<double>
 template <>
@@ -1523,3 +1537,4 @@ void impose_hermitian_symmetry_interleaved(const std::vector<size_t>& length,
                                           reinterpret_cast<rocfft_complex<double>*>(input_data),
                                           deviceProp);
 }
+#endif

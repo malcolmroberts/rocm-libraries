@@ -21,8 +21,8 @@
 #ifndef ROCFFT_DEVICE_PROPS_H
 #define ROCFFT_DEVICE_PROPS_H
 
+#include "rocfft_hip.h"
 #include <cstdint>
-#include <hip/hip_runtime_api.h>
 #include <limits>
 #include <stdexcept>
 #include <string>

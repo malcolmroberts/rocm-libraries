@@ -30,9 +30,8 @@
 #include <cufft.h>
 #include <cufftXt.h>
 
-// fft_params and gpubuf are shared client helpers written against the
-// HIP runtime; in a cuFFT build they are compiled against the CUDA
-// stand-ins in bench/cuda_compat.
+// fft_params and gpubuf are shared client helpers; ROCFFT_CLIENTS_CUDA
+// (see shared/rocfft_hip.h) builds them on the CUDA runtime.
 #include "../shared/client_data_layout_helpers.h"
 #include "../shared/fft_params.h"
 #include "../shared/gpubuf.h"

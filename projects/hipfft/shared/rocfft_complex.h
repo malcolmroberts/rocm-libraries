@@ -21,14 +21,18 @@
 #ifndef ROCFFT_COMPLEX_H
 #define ROCFFT_COMPLEX_H
 
+#if defined(ROCFFT_CLIENTS_CUDA)
+#include <cuda_fp16.h>
+#else
 #include <hip/hip_fp16.h>
+#endif
 #if !defined(__HIPCC_RTC__)
 #include <iostream>
 #endif
 #include <math.h>
 #include <type_traits>
 
-#if defined(__HIP_PLATFORM_NVIDIA__)
+#if defined(__HIP_PLATFORM_NVIDIA__) || defined(ROCFFT_CLIENTS_CUDA)
 typedef __half rocfft_fp16;
 #elif defined(__HIP_PLATFORM_AMD__)
 typedef _Float16 rocfft_fp16;
@@ -48,12 +52,12 @@ struct rocfft_complex
     // Constructors
     // Do not initialize the members x or y by default, to ensure that it can
     // be used in __shared__ and that it is a trivial class compatible with C.
-    rocfft_complex()                      = default;
-    rocfft_complex(const rocfft_complex&) = default;
-    rocfft_complex(rocfft_complex&&)      = default;
+    rocfft_complex()                                       = default;
+    rocfft_complex(const rocfft_complex&)                  = default;
+    rocfft_complex(rocfft_complex&&)                       = default;
     rocfft_complex& operator=(const rocfft_complex& rhs) & = default;
-    rocfft_complex& operator=(rocfft_complex&& rhs) & = default;
-    ~rocfft_complex()                                 = default;
+    rocfft_complex& operator=(rocfft_complex&& rhs) &      = default;
+    ~rocfft_complex()                                      = default;
 
     // Constructor from real and imaginary parts
     __device__ __host__ constexpr rocfft_complex(Treal real, Treal imag)

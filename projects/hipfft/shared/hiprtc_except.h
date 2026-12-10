@@ -21,7 +21,14 @@
 #ifndef ROCFFT_HIPRTC_EXCEPT_H
 #define ROCFFT_HIPRTC_EXCEPT_H
 
+#ifdef ROCFFT_CLIENTS_CUDA
+// only the result type is needed; the clients built on CUDA do not
+// compile anything at run time
+#include <nvrtc.h>
+typedef nvrtcResult hiprtcResult;
+#else
 #include <hip/hiprtc.h>
+#endif
 #include <stdexcept>
 #include <string>
 
