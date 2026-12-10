@@ -77,10 +77,20 @@ endif()
 # This tells cmake to create a compile_commands.json file that can be used with clang tooling or vim
 set( CMAKE_EXPORT_COMPILE_COMMANDS ON )
 
+# A CUDA build of the bench calls cuFFT directly by default, in which
+# case the bench does not depend on hipFFT (or HIP) at all.  See
+# bench/CMakeLists.txt.
+if( BUILD_WITH_LIB STREQUAL "CUDA" )
+  option( HIPFFT_BENCH_USE_CUFFT "Call cuFFT directly from hipfft-bench instead of going through hipFFT" ON )
+endif()
+
 # if hipfft is not a target, then we know clients are built separately from the library and we must
-# search for the hipfft package
+# search for the hipfft package, unless only the hipFFT-free cuFFT bench is being built
 if( NOT TARGET hipfft )
-  find_package( hipfft REQUIRED CONFIG PATHS )
+  if( NOT (BUILD_WITH_LIB STREQUAL "CUDA" AND HIPFFT_BENCH_USE_CUFFT
+           AND NOT BUILD_CLIENTS_TESTS AND NOT BUILD_CLIENTS_SAMPLES) )
+    find_package( hipfft REQUIRED CONFIG PATHS )
+  endif()
 endif( )
 
 if( BUILD_CLIENTS_SAMPLES )

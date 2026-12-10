@@ -31,8 +31,10 @@
 #include "../../shared/client_except.h"
 #include "../../shared/gpubuf.h"
 
+#ifndef HIPFFT_BENCH_USE_CUFFT
 // initialize static class member of hipfft_params
 std::vector<gpubuf> hipfft_params::externally_managed_workareas = std::vector<gpubuf>();
+#endif
 
 int main(int argc, char* argv[])
 {
@@ -49,7 +51,7 @@ int main(int argc, char* argv[])
     int ntrial{};
 
     // FFT parameters:
-    hipfft_params params;
+    bench_params params;
 
     // Token string to fully specify fft params.
     std::string token;
@@ -84,7 +86,8 @@ int main(int argc, char* argv[])
     non_token
         ->add_option("--auto_allocation",
                      params.auto_allocate,
-                     "hipFFT's auto-allocation behavior: \"on\", \"off\", or \"default\"")
+                     "FFT library's work-area auto-allocation behavior: \"on\", \"off\", or "
+                     "\"default\"")
         ->default_val("default");
     non_token
         ->add_option(
@@ -202,7 +205,7 @@ int main(int argc, char* argv[])
 
     // Fixme: set the device id properly after the IDs are synced
     // bewteen hip runtime and rocm-smi.
-    // HIP_V_THROW(hipSetDevice(deviceId), "set device failed!");
+    // GPU_V_THROW(hipSetDevice(deviceId), "set device failed!");
 
     params.validate();
 
@@ -254,16 +257,13 @@ int main(int argc, char* argv[])
     if(ret != fft_status_success)
         throw std::runtime_error("Plan creation failed");
 
-    hipError_t hip_rt;
-
     // GPU input buffer:
     auto                ibuffer_sizes = params.ibuffer_sizes();
     std::vector<gpubuf> ibuffer(ibuffer_sizes.size());
     std::vector<void*>  pibuffer(ibuffer_sizes.size());
     for(unsigned int i = 0; i < ibuffer.size(); ++i)
     {
-        hip_rt = ibuffer[i].alloc(ibuffer_sizes[i]);
-        if(hip_rt != hipSuccess)
+        if(ibuffer[i].alloc(ibuffer_sizes[i]) != gpu_success)
             throw std::runtime_error("Creating input Buffer failed");
         pibuffer[i] = ibuffer[i].data();
     }
@@ -285,11 +285,7 @@ int main(int argc, char* argv[])
             ibuffer_cpu = allocate_host_buffer(params.precision, params.itype, params.isize);
             for(unsigned int idx = 0; idx < ibuffer.size(); ++idx)
             {
-                HIP_V_THROW(hipMemcpy(ibuffer_cpu.at(idx).data(),
-                                      ibuffer[idx].data(),
-                                      ibuffer_sizes[idx],
-                                      hipMemcpyDeviceToHost),
-                            "hipMemcpy failed");
+                copy_to_host(ibuffer_cpu.at(idx).data(), ibuffer[idx].data(), ibuffer_sizes[idx]);
             }
 
             std::cout << "GPU input:\n";
@@ -311,11 +307,7 @@ int main(int argc, char* argv[])
 
         for(unsigned int idx = 0; idx < ibuffer_cpu.size(); ++idx)
         {
-            HIP_V_THROW(hipMemcpy(pibuffer[idx],
-                                  ibuffer_cpu[idx].data(),
-                                  ibuffer_cpu[idx].size(),
-                                  hipMemcpyHostToDevice),
-                        "hipMemcpy failed");
+            copy_to_device(pibuffer[idx], ibuffer_cpu[idx].data(), ibuffer_cpu[idx].size());
         }
     }
 
@@ -332,8 +324,7 @@ int main(int argc, char* argv[])
         obuffer_data.resize(obuffer_sizes.size());
         for(unsigned int i = 0; i < obuffer_data.size(); ++i)
         {
-            hip_rt = obuffer_data[i].alloc(obuffer_sizes[i]);
-            if(hip_rt != hipSuccess)
+            if(obuffer_data[i].alloc(obuffer_sizes[i]) != gpu_success)
                 throw std::runtime_error("Creating output Buffer failed");
         }
     }
@@ -350,14 +341,7 @@ int main(int argc, char* argv[])
     // Run the transform several times and record the execution time:
     std::vector<double> gpu_time(ntrial);
 
-    hipEvent_t start, stop;
-    hip_rt = hipEventCreate(&start);
-    if(hip_rt != hipSuccess)
-        throw std::runtime_error("hipEventCreate failed");
-
-    hip_rt = hipEventCreate(&stop);
-    if(hip_rt != hipSuccess)
-        throw std::runtime_error("hipEventCreate failed");
+    gpu_timer timer;
 
     for(size_t itrial = 0; itrial < gpu_time.size(); ++itrial)
     {
@@ -370,47 +354,27 @@ int main(int argc, char* argv[])
         {
             for(unsigned int idx = 0; idx < ibuffer_cpu.size(); ++idx)
             {
-                HIP_V_THROW(hipMemcpy(pibuffer[idx],
-                                      ibuffer_cpu[idx].data(),
-                                      ibuffer_cpu[idx].size(),
-                                      hipMemcpyHostToDevice),
-                            "hipMemcpy failed");
+                copy_to_device(pibuffer[idx], ibuffer_cpu[idx].data(), ibuffer_cpu[idx].size());
             }
         }
 
-        hip_rt = hipEventRecord(start);
-        if(hip_rt != hipSuccess)
-            throw std::runtime_error("hipEventRecord failed");
+        timer.start();
 
         res = params.execute(pibuffer.data(), pobuffer.data());
 
-        hip_rt = hipEventRecord(stop);
-        if(hip_rt != hipSuccess)
-            throw std::runtime_error("hipEventRecord failed");
-
-        hip_rt = hipEventSynchronize(stop);
-        if(hip_rt != hipSuccess)
-            throw std::runtime_error("hipEventSynchronize failed");
+        timer.stop();
 
         if(res != fft_status_success)
             throw std::runtime_error("Execution failed");
 
-        float time;
-        hip_rt = hipEventElapsedTime(&time, start, stop);
-        if(hip_rt != hipSuccess)
-            throw std::runtime_error("hipEventElapsedTime failed");
-
-        gpu_time[itrial] = time;
+        gpu_time[itrial] = timer.elapsed_ms();
 
         if(verbose > 2)
         {
             auto output = allocate_host_buffer(params.precision, params.otype, params.osize);
             for(unsigned int idx = 0; idx < output.size(); ++idx)
             {
-                hip_rt = hipMemcpy(
-                    output[idx].data(), pobuffer[idx], output[idx].size(), hipMemcpyDeviceToHost);
-                if(hip_rt != hipSuccess)
-                    throw std::runtime_error("hipMemcpy failed");
+                copy_to_host(output[idx].data(), pobuffer[idx], output[idx].size());
             }
             std::cout << "GPU output:\n";
             params.print_obuffer(output);

@@ -5,6 +5,16 @@ Documentation for hipFFT is available at
 
 ## (Unreleased) hipFFT 1.0.29
 
+### Changed
+
+* `hipfft-bench` can now be built for CUDA with plain `nvcc` and no HIP or hipFFT
+  installation. It then calls cuFFT directly instead of going through hipFFT, so its
+  timings no longer include hipFFT's marshalling. Configure the `clients/bench` directory
+  on its own with `-DCMAKE_CXX_COMPILER=nvcc`; `-DHIPFFT_BENCH_USE_CUFFT=OFF` restores
+  the previous behavior of benchmarking cuFFT through hipFFT. The CUDA architecture the
+  bench is built for defaults to the GPU found by `nvidia-smi` (else `sm_100`) and can be
+  set with `HIPFFT_BENCH_CUDA_ARCH`.
+
 ### Resolved issues
 
 * `hipfftCreate` no longer leaks the plan it allocates when it fails.
